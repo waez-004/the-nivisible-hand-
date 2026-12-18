@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Invisible Hand: Market Equilibrium &amp; Price Discovery</title>
+<meta name="claude:search" content="An interactive market simulator styled as a dark trading terminal. Move demand, supply, liquidity and tax sliders, trigger shocks, and watch price converge on equilibrium in a supply and demand diagram or a live candlestick chart with order depth. Includes a four-step guided tour and a quiet procedural soundscape.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070B12;--p1:#0D131F;--p2:#131C2E;--ln:#1E293B;--tx:#E2E8F0;--mu:#8A99B1;--bl:#3B82F6;--cy:#22D3EE;--vi:#8B5CF6;--up:#10B981;--dn:#EF4444;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:14px}
+header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;font-weight:600;margin:0;letter-spacing:-.01em}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--mu);letter-spacing:0}
+.snd{display:flex;gap:8px;align-items:center;color:var(--mu)}
+button{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:7px 11px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:#334155}button:focus-visible,input:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+button.on{background:#17305f;border-color:var(--bl)}
+#bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.cell{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:9px 12px;cursor:help}@media(max-width:620px){.cell:last-child{grid-column:1/-1}}
+.cell span{display:block;font-size:12px;color:var(--mu)}
+.cell b{font-size:20px;font-weight:600}.cell i{font-style:normal;font-size:12px;margin-left:6px;color:var(--mu)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:12px;margin-bottom:12px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+canvas{display:block;width:100%;height:clamp(280px,46vh,400px);background:var(--bg);border:1px solid var(--ln);border-radius:6px;touch-action:pan-y}
+.cap{color:var(--mu);font-size:13px;margin:8px 0 0;max-width:75ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.card{background:var(--p2);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;cursor:help}
+.card span{display:block;font-size:12px;color:var(--mu)}.card b{font-size:16px;font-weight:500}
+.ibar{height:6px;background:var(--bg);border-radius:3px;position:relative;margin-top:6px}
+.ibar div{position:absolute;top:0;height:100%;border-radius:3px}
+h2{font-size:15px;font-weight:600;margin:0 0 10px}
+.ctl{padding:8px;margin:0 -8px 4px;border-radius:6px;border:1px solid transparent}
+.ctl.hl{border-color:var(--cy);background:rgba(34,211,238,.06)}
+.ctl label{display:flex;justify-content:space-between;font-weight:500}.ctl label em{font-style:normal;color:var(--cy)}
+.ctl small{display:block;color:var(--mu);font-size:12px;line-height:1.35}
+input[type=range]{width:100%;height:30px;margin:2px 0;accent-color:var(--bl);touch-action:pan-y}
+.shocks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.shocks button:last-child{grid-column:span 2}
+.guide .gt{display:flex;gap:6px;margin-bottom:8px}.guide .gt button{flex:1}
+.guide p{margin:0 0 10px;color:#C3CEDF;max-width:70ch}.guide h3{font-size:14px;margin:0 0 4px}
+</style></head><body><div class="wrap">
+<header><h1>The Invisible Hand<small>Market equilibrium and price discovery</small></h1>
+<div class="snd"><button id="snd" title="Tap to turn the procedural sound on or off">Sound off</button><input id="vol" type="range" min="0" max="100" value="50" aria-label="Volume" style="width:100px"></div></header>
+<div id="bar">
+<div class="cell" title="The last traded price. Buyers and sellers keep bidding it toward the point where supply meets demand."><span>Market price</span><b id="pPrice">–</b><i id="pDelta"></i></div>
+<div class="cell" title="The price at which the quantity buyers want equals the quantity sellers offer. The benchmark the market is chasing."><span>Equilibrium price</span><b id="pEq">–</b></div>
+<div class="cell" title="Spread: gap between the best bid and ask (wider when liquidity is thin). Imbalance: share of orders tilted to buyers (+) or sellers (−)."><span>Spread / imbalance</span><b id="pSpr">–</b></div>
+<div class="cell" title="Realized volatility: the standard deviation of one-second returns. Higher means wilder swings."><span>Volatility index</span><b id="pVol">–</b></div>
+<div class="cell" title="A label for the current behavior: balanced, rally, selloff, stressed (thin liquidity) or shock."><span>Market regime</span><b id="pReg">–</b></div>
+</div>
+<div class="main"><div>
+<div class="panel"><div class="tabs"><button data-v="curves" class="on">Supply &amp; demand</button><button data-v="chart">Price chart &amp; depth</button></div>
+<canvas id="cv" role="img" aria-label="Live market visualization"></canvas><p class="cap" id="cap"></p>
+<div class="cards">
+<div class="card" title="Units that change hands at equilibrium."><span>Clearing quantity</span><b id="cQ">–</b></div>
+<div class="card" title="Consumer surplus: the gap between what buyers were willing to pay and what they paid."><span>Consumer surplus</span><b id="cCS">–</b></div>
+<div class="card" title="Producer surplus: the gap between what sellers received and their marginal cost."><span>Producer surplus</span><b id="cPS">–</b></div>
+<div class="card" title="At the live price, do buyers want more than sellers offer (shortage) or less (surplus)?"><span>Live state</span><b id="cSt">–</b></div>
+<div class="card" title="Deadweight loss: mutually beneficial trades that a tax prevents. Value lost to everyone."><span>Deadweight loss</span><b id="cDW">–</b></div>
+<div class="card" title="Order imbalance: buy pressure to the right, sell pressure to the left."><span>Order imbalance</span><div class="ibar"><div id="ib"></div></div></div>
+</div></div>
+<div class="panel guide"><h2>Explore &amp; test</h2><div class="gt" id="gt"></div><h3 id="gh"></h3><p id="gp"></p><button id="gb"></button></div>
+</div>
+<div><div class="panel"><h2>Market controls</h2><div id="sl"></div></div>
+<div class="panel"><h2>Shocks</h2><div class="shocks">
+<button data-s="sc">Supply chain disruption</button><button data-s="ds">Demand surge</button><button data-s="lc">Liquidity crunch</button><button data-s="tx">Policy / tax shift</button><button data-s="rs">Reset equilibrium</button></div></div></div></div>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),BL="#3B82F6",CY="#22D3EE",VI="#8B5CF6",UP="#10B981",DN="#EF4444",MU="#8A99B1";
+const DEF={dem:50,sup:50,liq:60,tax:0},S={...DEF},P={...DEF};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const gr=()=>{let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*Math.random())};
+/* Market model: buyers pay Pd0 - kd*Q, sellers need Ps0 + ks*Q, tax t drives a wedge between them */
+const curves=p=>({Pd0:60+p.dem*1.4,kd:1.2,Ps0:80-p.sup*.4,ks:2.2-p.sup*.014,t:p.tax});
+const QD=(c,p)=>Math.max(0,(c.Pd0-p)/c.kd),QS=(c,p)=>Math.max(0,(p-c.t-c.Ps0)/c.ks);
+const st={p:99,eq:99,Q:26,d:0,s:0,ex:0,imb:0,shockV:0,dir:0,cand:[],ret:[],cur:null,candT:0,vol:1,prev:99,pt:0,c:curves(P),yl:null,yh:null};
+st.cur={o:99,h:99,l:99,c:99,v:0};
+
+/* Audio */
+let AC,master,noiseBuf,muted=true;
+const vol=()=>muted?0:$("#vol").value/100*1.2;
+function initAudio(){
+  if(AC){if(AC.state!=="running")AC.resume();return}
+  AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=vol();master.connect(AC.destination);AC.resume();
+  const lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=320;lp.Q.value=.7;
+  const g=AC.createGain();g.gain.value=.5;lp.connect(g).connect(master);
+  [[55,"sawtooth",.3],[55.5,"sawtooth",.3],[110,"sawtooth",.18],[165,"sine",.2],[220.4,"sine",.12]].forEach(a=>{const o=AC.createOscillator(),og=AC.createGain();o.type=a[1];o.frequency.value=a[0];og.gain.value=a[2];o.connect(og).connect(lp);o.start()});
+  const lf=AC.createOscillator(),lg=AC.createGain();lf.frequency.value=.07;lg.gain.value=45;lf.connect(lg).connect(lp.frequency);lf.start();
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*.05,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+function tick(a){if(!AC||muted)return;const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;
+  s.buffer=noiseBuf;f.type="bandpass";f.frequency.value=1400+Math.random()*900;f.Q.value=2;g.gain.setValueAtTime(.5*a,t);g.gain.exponentialRampToValueAtTime(.0005,t+.045);s.connect(f).connect(g).connect(master);s.start(t)}
+function thud(){if(!AC||muted)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(60,t+.4);g.gain.setValueAtTime(.6,t);g.gain.exponentialRampToValueAtTime(.001,t+.5);o.connect(g).connect(master);o.start(t);o.stop(t+.55)}
+["pointerup","touchend","click"].forEach(ev=>document.addEventListener(ev,()=>{if(AC&&!muted&&AC.state!=="running")AC.resume()}));
+$("#snd").onclick=e=>{initAudio();muted=!muted;e.target.textContent=muted?"Sound off":"Sound on";e.target.classList.toggle("on",!muted);if(master)master.gain.value=vol();if(!muted){tick(1);setTimeout(()=>tick(1),120)}};
+$("#vol").oninput=()=>{if(master)master.gain.value=vol()};
+
+/* Simulation */
+function step(dt){if(!(dt>0))return;
+  for(const k in P)P[k]+=(S[k]-P[k])*(1-Math.exp(-dt*3.5));
+  const c=st.c=curves(P),liq=P.liq/100;
+  const Q=Math.max(0,(c.Pd0-c.Ps0-c.t)/(c.kd+c.ks));st.Q=Q;st.eq=Q>0?c.Pd0-c.kd*Q:(c.Pd0+c.t+c.Ps0)/2;
+  const d=QD(c,st.p),s=QS(c,st.p),ex=d-s;st.d=d;st.s=s;st.ex=ex;
+  st.imb+=(ex/(d+s+1)-st.imb)*Math.min(1,dt*6);if(!Number.isFinite(st.imb))st.imb=0;
+  const speed=.08+.35*liq,sig=.6+(1-liq)*2.4+st.shockV*3;
+  st.p=clamp(st.p+speed*ex*dt+sig*Math.sqrt(dt)*gr(),8,280);if(!Number.isFinite(st.p))st.p=Number.isFinite(st.eq)?st.eq:99;
+  const k=st.cur;k.c=st.p;k.h=Math.max(k.h,st.p);k.l=Math.min(k.l,st.p);
+  k.v+=(Math.min(d,s)*(.4+liq)+Math.abs(ex)*.3)*dt*(.6+Math.random());
+  st.shockV*=Math.exp(-dt/7);st.candT+=dt;st.pt+=dt;
+  if(st.pt>1){st.dir=st.p-st.prev;st.prev=st.p;st.pt=0}
+  if(st.candT>=1){st.candT=0;st.cand.push(k);if(st.cand.length>120)st.cand.shift();
+    st.ret.push(Math.log(k.c/k.o)||0);if(st.ret.length>40)st.ret.shift();
+    const m=st.ret.reduce((a,b)=>a+b,0)/st.ret.length;st.vol=Math.sqrt(st.ret.reduce((a,b)=>a+(b-m)*(b-m),0)/st.ret.length)*100;
+    st.cur={o:st.p,h:st.p,l:st.p,c:st.p,v:0}}
+  if(AC&&!muted&&Math.random()<dt*(1.5+Math.abs(st.imb)*12+st.shockV*8))tick(Math.min(1,.25+Math.abs(st.imb)+st.shockV*.3));
+}
+for(let i=0;i<1400;i++)step(.05);
+
+/* Controls */
+const SL=[["dem","Demand strength","Consumer confidence. Higher means buyers will pay more.",100],
+["sup","Supply capacity","Production capacity. Lower means scarcer, costlier supply.",100],
+["liq","Market liquidity","Trading depth. Low liquidity widens spreads, amplifies swings and slows correction.",100],
+["tax","Transaction tax","A per-unit wedge between what buyers pay and what sellers keep.",40]];
+SL.forEach(a=>{const d=document.createElement("div");d.className="ctl";d.dataset.k=a[0];
+  d.innerHTML=`<label for="s_${a[0]}">${a[1]}<em id="v_${a[0]}"></em></label><input id="s_${a[0]}" type="range" min="0" max="${a[3]}" step="1"><small>${a[2]}</small>`;
+  $("#sl").appendChild(d);$("#s_"+a[0]).oninput=e=>{S[a[0]]=+e.target.value;sync()}});
+function sync(){for(const k in S){$("#s_"+k).value=S[k];$("#v_"+k).textContent=Math.round(S[k])}}
+const shock={
+  sc(){S.sup=Math.max(0,S.sup-40);st.shockV+=.8},ds(){S.dem=Math.min(100,S.dem+35);st.shockV+=.6},
+  lc(){S.liq=15;st.shockV+=1},tx(){S.tax=24;st.shockV+=.3},rs(){Object.assign(S,DEF);st.shockV=0}};
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{initAudio();shock[b.dataset.s]();sync();thud()});
+sync();
+
+/* Guide */
+const G=[
+["Equilibrium and price discovery","Buyers won’t pay more than their reservation price, and sellers won’t accept less than their marginal cost. Above the crossing point there is a surplus, so sellers undercut and price falls. Below it there is a shortage, so buyers bid price up. Kick the price away and watch it return to the cyan dot.",[],"Kick price 25% higher",()=>{st.p=st.eq*1.25}],
+["Supply shocks and scarcity","When capacity falls, each extra unit costs more to produce. The supply curve shifts up, equilibrium price rises and the quantity traded shrinks. Buyers are priced out: that is scarcity.",["sup"],"Trigger a supply disruption",()=>shock.sc()],
+["Demand waves and overreaction","A demand surge shifts the demand curve up. Price jumps first because supply cannot expand instantly, so it often overshoots before output catches up and the rally cools.",["dem"],"Trigger a demand surge",()=>shock.ds()],
+["Friction, volatility and stabilization","Thin liquidity widens spreads and slows the pull back to equilibrium, so shocks linger. A transaction tax drives a wedge between buyer and seller prices and shrinks volume. The red triangle is deadweight loss: trades that would have helped both sides but no longer happen. Compare calm and stressed regimes.",["liq","tax"],"Trigger a liquidity crunch",()=>shock.lc()]];
+let gi=0;
+G.forEach((g,i)=>{const b=document.createElement("button");b.textContent="Step "+(i+1);b.onclick=()=>{gi=i;showG()};$("#gt").appendChild(b)});
+function showG(){const g=G[gi];$("#gh").textContent=g[0];$("#gp").textContent=g[1];$("#gb").textContent=g[3];
+  [...$("#gt").children].forEach((b,i)=>b.className=i===gi?"on":"");
+  document.querySelectorAll(".ctl").forEach(c=>c.classList.toggle("hl",g[2].includes(c.dataset.k)))}
+$("#gb").onclick=()=>{initAudio();G[gi][4]();sync();thud()};showG();
+/* Rendering */
+const cv=$("#cv"),ctx=cv.getContext("2d");let W=0,H=0,dpr=1,view="curves";
+function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,3);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);W=r.width;H=r.height}
+new ResizeObserver(resize).observe(cv);resize();
+const CAP={curves:"Blue is demand: what buyers will pay for each quantity. Cyan is supply: the marginal cost of the next unit. The dots show how much buyers and sellers want at the live price; the red bracket is a shortage and the green one a surplus. Price moves to close the gap. Drag either line to shift it; under a tax, the red triangle is deadweight loss.",
+chart:"Candles show each second’s open, high, low and close; violet bars are traded volume. On the right is order depth: blue bids below price, violet asks above. The dashed cyan line is the equilibrium the market is chasing."};
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;resize();cv.style.touchAction=view==="curves"?"none":"pan-y";document.querySelectorAll("[data-v]").forEach(x=>x.className=x===b?"on":"");$("#cap").textContent=CAP[view]});
+$("#cap").textContent=CAP.curves;
+function ln(x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([])}
+function dot(x,y,r,col,ring){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle=col;ctx.fill();if(ring){ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.stroke()}}
+
+function drawCurves(){
+  const c=st.c,m={l:44,r:14,t:26,b:34},w=W-m.l-m.r,h=H-m.t-m.b,QM=60,PM=210;
+  const X=q=>m.l+q/QM*w,Y=p=>m.t+h-p/PM*h,Q=st.Q,Pb=st.eq,Ps=Pb-c.t;st.map={q:x=>(x-m.l)/w*QM,p:y=>(m.t+h-y)/h*PM,y:Y};
+  const poly=(pts,f)=>{ctx.beginPath();pts.forEach((p,i)=>ctx[i?"lineTo":"moveTo"](X(p[0]),Y(p[1])));ctx.closePath();ctx.fillStyle=f;ctx.fill()};
+  ctx.font='11px "IBM Plex Sans",system-ui,sans-serif';ctx.fillStyle=MU;ctx.textAlign="right";
+  for(let p=0;p<=210;p+=30){ln(m.l,Y(p),W-m.r,Y(p),"#1E293B",1);ctx.fillText(p,m.l-6,Y(p)+4)}
+  ctx.textAlign="center";for(let q=0;q<=60;q+=10){ln(X(q),m.t,X(q),m.t+h,"#141D2E",1);ctx.fillText(q,X(q),H-18)}
+  ctx.fillText("Quantity traded",m.l+w/2,H-4);
+  ctx.save();ctx.beginPath();ctx.rect(m.l,m.t,w,h);ctx.clip();
+  poly([[0,c.Pd0],[0,Pb],[Q,Pb]],"rgba(59,130,246,.2)");poly([[0,c.Ps0],[0,Ps],[Q,Ps]],"rgba(34,211,238,.16)");
+  if(c.t>.3){poly([[0,Ps],[Q,Ps],[Q,Pb],[0,Pb]],"rgba(139,92,246,.28)");const q0=Math.max(0,(c.Pd0-c.Ps0)/(c.kd+c.ks));poly([[Q,Pb],[Q,Ps],[q0,c.Pd0-c.kd*q0]],"rgba(239,68,68,.45)")}
+  ln(X(0),Y(c.Pd0),X(QM),Y(c.Pd0-c.kd*QM),BL,2.2);
+  ln(X(0),Y(c.Ps0),X(QM),Y(c.Ps0+c.ks*QM),CY,2.2);
+  if(c.t>.3)ln(X(0),Y(c.Ps0+c.t),X(QM),Y(c.Ps0+c.t+c.ks*QM),CY,1.3,[5,4]);
+  ln(X(Q),Y(Pb),X(Q),m.t+h,"rgba(34,211,238,.5)",1,[3,3]);
+  ln(m.l,Y(st.p),m.l+w,Y(st.p),st.dir>=0?UP:DN,1,[2,3]);
+  ln(X(st.d),Y(st.p),X(st.s),Y(st.p),st.ex>0?DN:UP,4);
+  dot(X(st.d),Y(st.p),4,BL);dot(X(st.s),Y(st.p),4,CY);dot(X(Q),Y(Pb),6,CY,true);
+  ctx.restore();ctx.textAlign="left";ctx.fillStyle=BL;ctx.fillText("Demand",X(1.5),Y(c.Pd0)-7);ctx.fillStyle=CY;ctx.fillText("Supply",X(1.5),Y(c.Ps0)+15);
+  ctx.textAlign="left";ctx.fillStyle=MU;ctx.fillText("Price",4,12);
+}
+function drawChart(){
+  const m={l:44,r:92,t:10,b:8},vh=50,w=W-m.l-m.r,h=H-m.t-m.b-vh-8,n=70,cd=st.cand.slice(-(n-1)).concat([st.cur]),c=st.c;
+  let lo=Math.min(st.eq,...cd.map(k=>k.l)),hi=Math.max(st.eq,...cd.map(k=>k.h));const pd=(hi-lo)*.15+1;lo-=pd;hi+=pd;
+  st.yl=!Number.isFinite(st.yl)?lo:st.yl+(lo-st.yl)*.08;st.yh=!Number.isFinite(st.yh)?hi:st.yh+(hi-st.yh)*.08;
+  const Y=p=>m.t+h-(p-st.yl)/(st.yh-st.yl)*h,bw=w/n;st.cm={l:m.l,bw,n,cd};
+  ctx.font='11px "IBM Plex Sans",system-ui,sans-serif';ctx.textAlign="right";ctx.fillStyle=MU;
+  for(let i=0;i<=4;i++){const p=st.yl+(st.yh-st.yl)*i/4;ln(m.l,Y(p),m.l+w,Y(p),"#1E293B",1);ctx.fillText(p.toFixed(0),m.l-6,Y(p)+4)}
+  const vm=Math.max(1,...cd.map(k=>k.v)),vy=H-m.b;
+  cd.forEach((k,i)=>{const x=m.l+(n-cd.length+i)*bw+bw/2,col=k.c>=k.o?UP:DN;
+    ctx.fillStyle="rgba(139,92,246,.55)";const vb=k.v/vm*vh;ctx.fillRect(x-bw*.32,vy-vb,bw*.64,vb);
+    ln(x,Y(k.h),x,Y(k.l),col,1);ctx.fillStyle=col;const y1=Y(k.o),y2=Y(k.c);ctx.fillRect(x-bw*.32,Math.min(y1,y2),bw*.64,Math.max(1,Math.abs(y1-y2)))});
+  ln(m.l,Y(st.eq),m.l+w,Y(st.eq),CY,1,[5,4]);ctx.textAlign="left";ctx.fillStyle=CY;ctx.fillText("Eq "+st.eq.toFixed(1),m.l+4,Y(st.eq)-5);
+  const py=Y(st.p);ln(m.l,py,m.l+w,py,"rgba(226,232,240,.35)",1,[2,3]);
+  ctx.fillStyle=st.dir>=0?UP:DN;ctx.fillRect(m.l+w+2,py-8,50,16);ctx.fillStyle="#fff";ctx.textAlign="left";ctx.fillText(st.p.toFixed(2),m.l+w+6,py+4);
+  const dx=W-m.r+60,rows=24,rh=h/rows;
+  ctx.fillStyle=MU;ctx.fillText("Depth",dx-52,m.t+8);
+  for(let r=0;r<rows;r++){const x=st.yl+(r+.5)/rows*(st.yh-st.yl),ask=x>st.p,q=ask?QS(c,x):QD(c,x),ww=Math.min(72,q*1.5);
+    ctx.fillStyle=ask?"rgba(139,92,246,.6)":"rgba(59,130,246,.6)";ctx.fillRect(W-8-ww,Y(x)-rh/2+.5,ww,Math.max(1,rh-1))}
+}
+const E={pPrice:$("#pPrice"),pDelta:$("#pDelta"),pEq:$("#pEq"),pSpr:$("#pSpr"),pVol:$("#pVol"),pReg:$("#pReg"),cQ:$("#cQ"),cCS:$("#cCS"),cPS:$("#cPS"),cSt:$("#cSt"),cDW:$("#cDW"),ib:$("#ib")};
+function telemetry(){
+  const c=st.c,liq=P.liq/100,dev=(st.p-st.eq)/st.eq,spr=.15+(1-liq)*1.6+st.shockV*1.2+c.t*.02;
+  E.pPrice.textContent=st.p.toFixed(2);E.pPrice.style.color=st.dir>=0?UP:DN;
+  E.pDelta.textContent=(dev>=0?"+":"")+(dev*100).toFixed(1)+"% vs eq";
+  E.pEq.textContent=st.eq.toFixed(2);E.pSpr.textContent=spr.toFixed(2)+" / "+(st.imb>=0?"+":"")+(st.imb*100).toFixed(0)+"%";
+  E.pVol.textContent=st.vol.toFixed(2)+"%";
+  const reg=st.shockV>.5?["Shock",VI]:liq<.3?["Stressed",VI]:dev>.04?["Rally",UP]:dev<-.04?["Selloff",DN]:["Balanced",CY];
+  E.pReg.textContent=reg[0];E.pReg.style.color=reg[1];
+  E.cQ.textContent=st.Q.toFixed(1);{const q0=Math.max(0,(c.Pd0-c.Ps0)/(c.kd+c.ks));E.cDW.textContent=(.5*c.t*Math.max(0,q0-st.Q)).toFixed(0)}E.cCS.textContent=(.5*st.Q*(c.Pd0-st.eq)).toFixed(0);E.cPS.textContent=(.5*st.Q*(st.eq-c.t-c.Ps0)).toFixed(0);
+  const sh=Math.abs(st.ex)<.5?["Cleared",CY]:st.ex>0?["Shortage",DN]:["Surplus",UP];E.cSt.textContent=sh[0];E.cSt.style.color=sh[1];
+  const iw=clamp(Math.abs(st.imb),0,1)*50;E.ib.style.cssText=`background:${st.imb>=0?UP:DN};width:${iw}%;${st.imb>=0?"left:50%":"right:50%"}`;
+}
+/* Interaction: drag curves, tooltips */
+st.hv=null;st.drag=null;st.map=null;st.cm=null;cv.style.cursor="crosshair";cv.style.touchAction="none";
+const ptr=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+function dragTo(p){const q=Math.max(5,st.map.q(p.x)),pr=st.map.p(p.y),c=st.c;
+  if(st.drag==="dem")S.dem=clamp(Math.round((pr+c.kd*q-60)/1.4),0,100);
+  else S.sup=clamp(Math.round((80+2.2*q-pr)/(.4+.014*q)),0,100);
+  sync()}
+cv.addEventListener("pointermove",e=>{st.hv=ptr(e);if(st.drag)dragTo(st.hv)});
+cv.addEventListener("pointerleave",()=>{if(!st.drag)st.hv=null});
+cv.addEventListener("pointerdown",e=>{const p=st.hv=ptr(e);if(view!=="curves"||!st.map)return;
+  const c=st.c,q=st.map.q(p.x),dy=Math.abs(st.map.y(c.Pd0-c.kd*q)-p.y),sy=Math.abs(st.map.y(c.Ps0+c.ks*q)-p.y);
+  if(Math.min(dy,sy)<32){st.drag=dy<=sy?"dem":"sup";try{cv.setPointerCapture(e.pointerId)}catch(_){}dragTo(p)}});
+["pointerup","pointercancel"].forEach(ev=>cv.addEventListener(ev,()=>{st.drag=null}));
+function drawTip(){
+  const h=st.hv;if(!h)return;let L=null;
+  if(view==="curves"&&st.map){const c=st.c,q=st.map.q(h.x),pr=st.map.p(h.y);if(q<0||q>60||pr<0||pr>210)return;
+    ln(h.x,0,h.x,H,"rgba(226,232,240,.18)",1,[3,3]);ln(0,h.y,W,h.y,"rgba(226,232,240,.18)",1,[3,3]);
+    L=["Quantity "+q.toFixed(1)+" · Price "+pr.toFixed(1),pr>c.Pd0-c.kd*q?"Above demand: buyers won’t pay this":"Below demand: buyers would pay this",pr<c.Ps0+c.ks*q+c.t?"Below supply: sellers won’t sell here":"Above supply: sellers would sell here"]}
+  else if(view==="chart"&&st.cm){const m=st.cm,i=Math.floor((h.x-m.l)/m.bw)-(m.n-m.cd.length),k=m.cd[i];if(!k)return;
+    L=["Open "+k.o.toFixed(2)+" · High "+k.h.toFixed(2),"Low "+k.l.toFixed(2)+" · Close "+k.c.toFixed(2),"Volume "+k.v.toFixed(1)+(k.c>=k.o?" · buyers led":" · sellers led")]}
+  if(!L)return;ctx.font='11px "IBM Plex Sans",system-ui,sans-serif';ctx.textAlign="left";
+  const w=Math.max(...L.map(s=>ctx.measureText(s).width))+16,bh=L.length*16+8,x=clamp(h.x+12,4,Math.max(4,W-w-4));let y=h.y-bh-12;if(y<4)y=h.y+16;y=clamp(y,4,Math.max(4,H-bh-4));
+  ctx.fillStyle="rgba(19,28,46,.95)";ctx.fillRect(x,y,w,bh);ctx.strokeStyle="#1E293B";ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,bh-1);
+  ctx.fillStyle="#E2E8F0";L.forEach((s,i)=>ctx.fillText(s,x+8,y+18+i*16-2))}
+let last=null,fc=0;
+function loop(ts){
+  const dt=last==null?.016:clamp((ts-last)/1000,.001,.05);last=ts;step(dt);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  view==="curves"?drawCurves():drawChart();drawTip();
+  if(++fc%6===0)telemetry();
+  requestAnimationFrame(loop)
+}
+telemetry();requestAnimationFrame(loop);
+</script></body></html>
